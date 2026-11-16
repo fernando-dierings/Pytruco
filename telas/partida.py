@@ -42,6 +42,8 @@ from settings import (
 )
 
 from logica.partida import Partida
+from datetime import datetime
+from logica.score import registrar_vitoria, registrar_sessao
 from utils.recursos import desenhar_texto_contornado
 
 # ==================================================
@@ -388,7 +390,11 @@ def desenhar_texto_vencedor(
 
 def iniciar_partida(tela, relogio, nome_jogador="Você"):
     partida = Partida(nome_jogador.upper())
-    partida.pontos_computador = 12
+
+    score_sessao = 0
+    quantidade_vitorias_sessao = 0
+    data_inicio_sessao = datetime.now().strftime("%d/%m/%Y %H:%M")
+
 
     if CAMINHO_MUSICA_PARTIDA.exists():
         pygame.mixer.music.load(str(CAMINHO_MUSICA_PARTIDA))
@@ -471,15 +477,11 @@ def iniciar_partida(tela, relogio, nome_jogador="Você"):
     musica_vitoria_tocada = False
     carta_jogador = None
     carta_computador = None
-    computador_ja_comecou = False
-    carta_jogador_pendente = None
     carta_computador_pendente = None
     botao_hover_anterior = None
     botao_confirmacao_hover_anterior = None
     botao_confirmacao_hover_atual = None
     carta_hover_anterior = None
-    carta_jogador_pendente = None
-    carta_computador_pendente = None
     truco_aceito_jogador = False
 
     tempo_jogada = 0
@@ -636,6 +638,14 @@ def iniciar_partida(tela, relogio, nome_jogador="Você"):
                         pygame.mixer.music.stop()
                         musica_vitoria.stop()
                         musica_derrota.stop()
+
+                        registrar_sessao(
+                            nome_jogador.upper(),
+                            score_sessao,
+                            quantidade_vitorias_sessao,
+                            data_inicio_sessao
+                        )
+
                         return "menu"
 
                     # NÃO: continua a partida.
@@ -899,6 +909,15 @@ def iniciar_partida(tela, relogio, nome_jogador="Você"):
                     partida.pontos_jogador >= PONTOS_PARA_VENCER
             )
 
+            if jogador_venceu:
+                registrar_vitoria(
+                    nome_jogador.upper(),
+                    partida.score
+                )
+
+            score_sessao += partida.score
+            quantidade_vitorias_sessao += 1
+
             if jogador_venceu and not musica_vitoria_tocada:
                 pygame.mixer.music.stop()
                 musica_vitoria.play()
@@ -943,13 +962,13 @@ def iniciar_partida(tela, relogio, nome_jogador="Você"):
                     or evento.button != 1
             ):
                 continue
-                continue
+
 
             # Tela final: clique inicia nova partida.
             if encerrada:
                 parar_falas()
 
-                partida = Partida()
+                partida = Partida(nome_jogador.upper())
                 truco_aceito_jogador = False
 
                 musica_vitoria.stop()

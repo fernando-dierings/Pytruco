@@ -1,6 +1,8 @@
 from pathlib import Path
 import pygame
 
+from PIL import Image
+
 from settings import (
     LARGURA,
     ALTURA,
@@ -13,14 +15,27 @@ from settings import (
     CAMINHO_LOGO,
     CAMINHO_FUNDO_MENU,
     CAMINHO_FUNDO_PARTIDA,
+    CAMINHO_FUNDO_ANIMADO,
+    CAMINHO_FUNDO_PARTIDA2,
+    CAMINHO_FUNDO_PARTIDA6,
+    CAMINHO_FUNDO_PARTIDA1,
     CAMINHO_BOTAO,
+    CAMINHO_BOTAO1,
     CAMINHO_BOTAO_CONFIRMAR,
     CAMINHO_MUSICA_MENU,
     CAMINHO_SOM_ROLLOVER,
     CAMINHO_SOM_CLICK,
-    CAMINHO_SOM_TECLADO
+    CAMINHO_SOM_TECLADO,
+    CAMINHO_TELA_SCORE
 )
+
 from telas.partida import iniciar_partida
+
+from logica.score import (
+    inicializar_banco,
+    buscar_melhores_partidas,
+    buscar_melhores_sessoes
+)
 
 
 # ==================================================
@@ -56,16 +71,61 @@ def carregar_fundo_menu():
         (LARGURA, ALTURA)
     )
 
+def carregar_fundo_score():
+    if not CAMINHO_TELA_SCORE.exists():
+        print(f"Fundo do SCORE não encontrado: {CAMINHO_TELA_SCORE}")
+        return None
+
+    imagem = pygame.image.load(
+        str(CAMINHO_TELA_SCORE)
+    ).convert()
+
+    return pygame.transform.scale(
+        imagem,
+        (LARGURA, ALTURA)
+    )
+
 def carregar_fundo_identificacao():
-    if not CAMINHO_FUNDO_PARTIDA.exists():
+    if not CAMINHO_FUNDO_PARTIDA1.exists():
         print(
             f"Fundo de identificação não encontrado: "
-            f"{CAMINHO_FUNDO_PARTIDA}"
+            f"{CAMINHO_FUNDO_PARTIDA1}"
         )
         return None
 
     imagem = pygame.image.load(
-        str(CAMINHO_FUNDO_PARTIDA)
+        str(CAMINHO_FUNDO_PARTIDA1)
+    ).convert()
+
+    return pygame.transform.scale(
+        imagem,
+        (LARGURA, ALTURA)
+    )
+
+def carregar_fundo_regras():
+    if not CAMINHO_FUNDO_PARTIDA6.exists():
+        print(
+            f"Fundo das regras não encontrado: "
+            f"{CAMINHO_FUNDO_PARTIDA6}"
+        )
+        return None
+
+    imagem = pygame.image.load(
+        str(CAMINHO_FUNDO_PARTIDA6)
+    ).convert()
+
+    return pygame.transform.scale(
+        imagem,
+        (LARGURA, ALTURA)
+    )
+
+def carregar_fundo_credits():
+    if not CAMINHO_FUNDO_PARTIDA2.exists():
+        print(f"Fundo do SCORE não encontrado: {CAMINHO_FUNDO_PARTIDA2}")
+        return None
+
+    imagem = pygame.image.load(
+        str(CAMINHO_FUNDO_PARTIDA2)
     ).convert()
 
     return pygame.transform.scale(
@@ -110,6 +170,39 @@ def mostrar_fade_transicao(tela, relogio):
     pygame.display.flip()
 
     return True
+
+
+def animar_tela_deslizante(
+        tela, relogio, imagem_origem, imagem_destino,
+        direcao=1, duracao=400
+):
+
+    inicio = pygame.time.get_ticks()
+
+    while True:
+
+        tempo = pygame.time.get_ticks() - inicio
+        progresso = min(tempo / duracao, 1)
+
+        deslocamento = int(LARGURA * progresso)
+
+        tela.blit(
+            imagem_origem,
+            (-direcao * deslocamento, 0)
+        )
+
+        tela.blit(
+            imagem_destino,
+            (direcao * (LARGURA - deslocamento), 0)
+        )
+
+        pygame.display.flip()
+        relogio.tick(FPS)
+
+        if progresso >= 1:
+            break
+
+
 def carregar_imagem_botao():
     if not CAMINHO_BOTAO.exists():
         print(f"Botão não encontrado: {CAMINHO_BOTAO}")
@@ -117,6 +210,15 @@ def carregar_imagem_botao():
 
     return pygame.image.load(
         str(CAMINHO_BOTAO)
+    ).convert_alpha()
+
+def carregar_imagem_botao1():
+    if not CAMINHO_BOTAO1.exists():
+        print(f"Botão 1 não encontrado: {CAMINHO_BOTAO1}")
+        return None
+
+    return pygame.image.load(
+        str(CAMINHO_BOTAO1)
     ).convert_alpha()
 
 def carregar_imagem_botao_confirmar():
@@ -130,6 +232,41 @@ def carregar_imagem_botao_confirmar():
     return pygame.image.load(
         str(CAMINHO_BOTAO_CONFIRMAR)
     ).convert_alpha()
+
+
+
+def carregar_gif_creditos():
+    if not CAMINHO_FUNDO_ANIMADO.exists():
+        print(f"GIF dos créditos não encontrado: {CAMINHO_FUNDO_ANIMADO}")
+        return []
+
+    gif = Image.open(str(CAMINHO_FUNDO_ANIMADO))
+
+    quadros = []
+
+    for indice in range(gif.n_frames):
+        gif.seek(indice)
+
+        imagem = gif.convert("RGBA")
+
+        quadro = pygame.image.fromstring(
+            imagem.tobytes(),
+            imagem.size,
+            "RGBA"
+        )
+
+        quadro = pygame.transform.scale(
+            quadro,
+            (LARGURA, ALTURA)
+        )
+
+        duracao = gif.info.get("duration", 100)
+
+        quadros.append((quadro, duracao))
+
+    return quadros
+
+
 
 
 # ==================================================
@@ -174,116 +311,493 @@ def desenhar_botao(
 # TELA DE REGRAS
 # ==================================================
 
+def desenhar_texto_justificado(
+        tela, texto, fonte, cor, area, espacamento_linhas=20
+):
+
+    paragrafos = texto.split("\n\n")
+    y = area.y
+
+    for paragrafo in paragrafos:
+
+        palavras = paragrafo.split()
+        linhas = []
+        linha_atual = []
+
+        for palavra in palavras:
+
+            teste = linha_atual + [palavra]
+            largura = fonte.size(" ".join(teste))[0]
+
+            if largura <= area.width:
+                linha_atual.append(palavra)
+            else:
+                if linha_atual:
+                    linhas.append(linha_atual)
+
+                linha_atual = [palavra]
+
+        if linha_atual:
+            linhas.append(linha_atual)
+
+        for indice, linha in enumerate(linhas):
+
+            largura_palavras = sum(
+                fonte.size(palavra)[0]
+                for palavra in linha
+            )
+
+            if indice < len(linhas) - 1 and len(linha) > 1:
+                espaco = (
+                    area.width - largura_palavras
+                ) / (len(linha) - 1)
+            else:
+                espaco = fonte.size(" ")[0]
+
+            x = area.x
+
+            for palavra in linha:
+
+                imagem = fonte.render(
+                    palavra,
+                    True,
+                    cor
+                )
+
+                tela.blit(imagem, (int(x), y))
+                x += fonte.size(palavra)[0] + espaco
+
+            y += espacamento_linhas
+
+        y += espacamento_linhas
+
+
 def mostrar_regras(tela, fonte_titulo, fonte_texto, fundo):
+
     if fundo:
         tela.blit(fundo, (0, 0))
     else:
         tela.fill(VERDE_MESA)
 
-    painel = pygame.Surface((550, 470), pygame.SRCALPHA)
-    painel.fill((15, 30, 18, 150))
 
-    tela.blit(
-        painel,
-        painel.get_rect(
-            center=(LARGURA // 2, ALTURA // 2)
-        ),
-    )
 
+    # Título principal.
     titulo = fonte_titulo.render(
-        "COMO JOGAR",
+        "COMO JOGAR?",
         True,
-        DOURADO,
+        DOURADO
     )
 
     tela.blit(
         titulo,
-        titulo.get_rect(center=(LARGURA // 2, 180)),
+        titulo.get_rect(center=(LARGURA // 2, 110))
     )
 
-    instrucoes = [
-        "Receba três cartas.",
-        "Clique em uma carta para jogar.",
-        "O computador será seu adversário.",
-        "Cada rodada pode valer um ponto,",
-        "O primeiro a chegar a 12 pontos vence.",
-        "",
-        "Pressione ESC para voltar ao menu.",
+    # Títulos das duas colunas.
+    titulo_instrucoes = fonte_texto.render(
+        "REGRAS BÁSICAS",
+        True,
+        DOURADO
+    )
+
+    titulo_hierarquia = fonte_texto.render(
+        "HIERARQUIA DAS CARTAS",
+        True,
+        DOURADO
+    )
+
+    tela.blit(titulo_instrucoes, (110, 190))
+    tela.blit(titulo_hierarquia, (620, 190))
+
+    # Instruções básicas em texto corrido.
+
+    texto_regras = (
+        "O objetivo do PYTRUCO é ser o primeiro a "
+        "alcançar 12 pontos. Para isso, você enfrentará "
+        "o computador em uma disputa de cartas que exige "
+        "estratégia e boas escolhas.\n\n"
+
+        "Cada jogador recebe três cartas por mão. Em "
+        "cada rodada, ambos escolhem uma carta. A carta "
+        "mais forte vence, seguindo a hierarquia ao lado.\n\n"
+
+        "Uma mão pode ter até três rodadas. O vencedor "
+        "das disputas conquista os pontos da mão.\n\n"
+
+        "Você também pode pedir TRUCO para aumentar "
+        "o valor da mão. O adversário poderá aceitar "
+        "a aposta ou correr. Quanto maior a "
+        "aposta aceita, maior será a pontuação em jogo."
+    )
+
+    area_texto = pygame.Rect(
+        100,
+        230,
+        490,
+        350
+    )
+
+    desenhar_texto_justificado(
+        tela,
+        texto_regras,
+        fonte_texto,
+        BRANCO,
+        area_texto,
+        18
+    )
+
+    # Hierarquia das cartas.
+    hierarquia = [
+        (14, "1 de Espadas"),
+        (13, "1 de Bastos"),
+        (12, "7 de Espadas"),
+        (11, "7 de Ouros"),
+        (10, "Todos os 3"),
+        (9, "Todos os 2"),
+        (8, "1 de Copas e Ouros"),
+        (7, "Todos os Reis (12)"),
+        (6, "Todos os Valetes (11)"),
+        (5, "Todos os 10"),
+        (4, "7 de Copas e Bastos"),
+        (3, "Todos os 6"),
+        (2, "Todos os 5"),
+        (1, "Todos os 4"),
     ]
 
-    for indice, texto in enumerate(instrucoes):
+    for indice, (forca, descricao) in enumerate(hierarquia):
+
+        texto = f"{forca:02d} - {descricao}"
+
         linha = fonte_texto.render(
             texto,
             True,
-            BRANCO,
+            BRANCO
         )
 
         tela.blit(
             linha,
-            linha.get_rect(
-                center=(LARGURA // 2, 260 + indice * 38)
-            ),
+            (620, 225 + indice * 26)
         )
+
+    # Instrução para voltar.
+    voltar = fonte_texto.render(
+        "Pressione ESC para voltar ao menu.",
+        True,
+        DOURADO
+    )
+
+    tela.blit(
+        voltar,
+        voltar.get_rect(center=(LARGURA // 2, 676))
+    )
 
 
 # ==================================================
 # TELA DE CRÉDITOS
 # ==================================================
 
-def mostrar_creditos(tela, fonte_titulo, fonte_texto, fundo):
-    if fundo:
-        tela.blit(fundo, (0, 0))
+
+
+def mostrar_creditos(tela, fonte_titulo, fonte_texto, fundo, quadros_gif):
+    if quadros_gif:
+
+        tempo_atual = pygame.time.get_ticks()
+
+        duracao_total = sum(
+            duracao for _, duracao in quadros_gif
+        )
+
+        tempo_gif = tempo_atual % duracao_total
+
+        tempo_acumulado = 0
+
+        for quadro, duracao in quadros_gif:
+
+            tempo_acumulado += duracao
+
+            if tempo_gif < tempo_acumulado:
+                tela.blit(quadro, (0, 0))
+                break
+
     else:
         tela.fill(VERDE_MESA)
 
-    painel = pygame.Surface((550, 470), pygame.SRCALPHA)
-    painel.fill((15, 30, 18, 150))
-
-    tela.blit(
-        painel,
-        painel.get_rect(
-            center=(LARGURA // 2, ALTURA // 2)
-        ),
+    painel = pygame.Surface(
+        (LARGURA, ALTURA),
+        pygame.SRCALPHA
     )
 
+    painel.fill((15, 30, 18, 110))
+
+    tela.blit(painel, (0, 0))
+
+
+
     titulo = fonte_titulo.render(
-        "créditos",
+        "Créditos",
         True,
         DOURADO,
     )
 
     tela.blit(
         titulo,
-        titulo.get_rect(center=(LARGURA // 2, 180)),
+        titulo.get_rect(center=(LARGURA // 2, 75)),
     )
 
-    creditos = [
-        "DESENVOLVIMENTO",
-        "Fernando Dierings",
-        "",
-        "TECNOLOGIAS",
-        "Python e Pygame",
-        "",
-        "OBRIGADO POR JOGAR!",
-        "",
-        "Pressione ESC para voltar ao menu.",
+    secoes = [
+        (
+            "SOBRE O PROJETO",
+            [
+                "O PYTRUCO é um projeto desenvolvido por",
+                "Fernando Dierings, como parte dos estudos",
+                "em Programação Aplicada. Foi idealizado",
+                "para unir o aprendizado do desenvolvimento",
+                "de software à tradição gaúcha, trazendo",
+                "personalidade e cultura do Rio Grande do Sul.",
+            ],
+        ),
+        (
+            "TECNOLOGIAS UTILIZADAS",
+            [
+                "Python, Pygame e SQLite.",
+            ],
+        ),
+        (
+            "AGRADECIMENTOS",
+            [
+                "O desenvolvimento deste projeto foi uma",
+                "oportunidade de transformar conhecimentos",
+                "em uma experiência divertida, unindo",
+                "programação, criatividade e interatividade.",
+                "",
+                "Agradeço também aos professores que, por",
+                "meio de seus ensinamentos, incentivo e",
+                "dedicação, motivam-nos a buscar a realização",
+                "dos nossos sonhos!",
+            ],
+        ),
+        (
+            "AGRADECIMENTOS ESPECIAIS",
+            [
+                "À comunidade do Discord DOGELAND,",
+                "pela amizade, convivência e inspiração.",
+                "",
+                "À minha amada Laissa, pelo companheirismo,",
+                "apoio e por fazer parte desta caminhada.",
+            ],
+        ),
+        (
+            "",
+            [
+                "",
+                "OBRIGADO POR JOGAR PYTRUCO!",
+                "Que não faltem boas cartas e boas disputas!",
+            ],
+        ),
     ]
 
-    for indice, texto in enumerate(creditos):
-        cor = DOURADO if texto.isupper() and texto else BRANCO
+    linhas = []
 
-        linha = fonte_texto.render(
-            texto,
+    for titulo_secao, textos in secoes:
+        if titulo_secao:
+            linhas.append((titulo_secao, DOURADO, 30))
+
+        for texto in textos:
+            cor = (
+                DOURADO
+                if texto == "OBRIGADO POR JOGAR PYTRUCO!"
+                else BRANCO
+            )
+
+            linhas.append((texto, cor, 25))
+
+        linhas.append(("", BRANCO, 18))
+
+    altura_total = sum(espaco for _, _, espaco in linhas)
+
+    area = pygame.Rect(0, 120, LARGURA, 490)
+
+    tempo = pygame.time.get_ticks() / 1000
+
+    velocidade = 25
+
+    deslocamento = (
+        tempo * velocidade
+    ) % (area.height + altura_total)
+
+    y = area.bottom - deslocamento
+
+    tela.set_clip(area)
+
+    for texto, cor, espaco in linhas:
+
+        if texto:
+            linha = fonte_texto.render(
+                texto,
+                True,
+                cor,
+            )
+
+            tela.blit(
+                linha,
+                linha.get_rect(
+                    center=(LARGURA // 2, int(y))
+                ),
+            )
+
+        y += espaco
+
+    tela.set_clip(None)
+
+    aviso = fonte_texto.render(
+        "Pressione ESC para voltar ao menu.",
+        True,
+        DOURADO,
+    )
+
+    tela.blit(
+        aviso,
+        aviso.get_rect(
+            center=(LARGURA // 2, 676)
+        ),
+    )
+
+
+def mostrar_score(tela, fonte_titulo, fonte_texto, fundo):
+
+    if fundo:
+        tela.blit(fundo, (0, 0))
+    else:
+        tela.fill(VERDE_MESA)
+
+
+
+    partidas = buscar_melhores_partidas()
+    sessoes = buscar_melhores_sessoes()
+
+
+
+    # Título principal.
+    titulo = fonte_titulo.render("SCORE", True, DOURADO)
+
+    tela.blit(
+        titulo,
+        titulo.get_rect(center=(LARGURA // 2, 65))
+    )
+
+    # Títulos dos rankings.
+    titulo_partidas = fonte_texto.render(
+        "TOP 10 PARTIDAS",
+        True,
+        DOURADO
+    )
+
+    titulo_sessoes = fonte_texto.render(
+        "TOP 10 SESSOES",
+        True,
+        DOURADO
+    )
+
+    tela.blit(
+        titulo_partidas,
+        titulo_partidas.get_rect(center=(300, 145))
+    )
+
+    tela.blit(
+        titulo_sessoes,
+        titulo_sessoes.get_rect(center=(700, 145))
+    )
+
+    # Ranking de partidas individuais.
+    if not partidas:
+        texto = fonte_texto.render(
+            "NENHUMA VITORIA REGISTRADA",
             True,
-            cor,
+            BRANCO
         )
+        tela.blit(texto, (65, 200))
 
-        tela.blit(
-            linha,
-            linha.get_rect(
-                center=(LARGURA // 2, 245 + indice * 34)
-            ),
+    else:
+        for indice, (nome, score, data) in enumerate(partidas):
+
+            y = 190 + indice * 40
+
+            linha = f"{indice + 1}. {nome[:12]}  {score} PTS"
+
+            texto = fonte_texto.render(
+                linha,
+                True,
+                BRANCO
+            )
+
+            tela.blit(
+                texto,
+                texto.get_rect(center=(300, y + 8))
+            )
+
+            data_texto = fonte_texto.render(
+                data,
+                True,
+                (190, 190, 190)
+            )
+
+            tela.blit(
+                data_texto,
+                data_texto.get_rect(center=(300, y + 25))
+            )
+
+    # Ranking de sessões.
+    if not sessoes:
+        texto = fonte_texto.render(
+            "NENHUMA SESSAO REGISTRADA",
+            True,
+            BRANCO
         )
+        tela.blit(texto, (550, 200))
+
+    else:
+        for indice, (
+            nome,
+            score_total,
+            quantidade_vitorias,
+            media_score,
+            data_inicio,
+            data_fim
+        ) in enumerate(sessoes):
+
+            y = 190 + indice * 40
+
+            linha = (
+                f"{indice + 1}. {nome[:10]} "
+                f"{score_total} PTS"
+            )
+
+            texto = fonte_texto.render(
+                linha,
+                True,
+                BRANCO
+            )
+
+            tela.blit(
+                texto,
+                texto.get_rect(center=(700, y + 8))
+            )
+
+            detalhes = (
+                f"{quantidade_vitorias} VIT. "
+                f"MEDIA: {media_score:.0f}"
+            )
+
+            texto_detalhes = fonte_texto.render(
+                detalhes,
+                True,
+                (190, 190, 190)
+            )
+
+            tela.blit(
+                texto_detalhes,
+                texto_detalhes.get_rect(center=(700, y + 25))
+            )
 
 
 # ==================================================
@@ -300,7 +814,8 @@ def mostrar_tela_nome(
     imagem_botao,
     imagem_botao_confirmar,
     som_click,
-    som_teclado
+    som_teclado,
+    imagem_origem
 ):
     nome = ""
 
@@ -329,6 +844,7 @@ def mostrar_tela_nome(
     pygame.key.start_text_input()
 
     executando = True
+    transicao_iniciada = False
 
     while executando:
         mouse_pos = pygame.mouse.get_pos()
@@ -458,6 +974,20 @@ def mostrar_tela_nome(
             imagem_botao,
         )
 
+        # Transição de entrada na identificação.
+        if not transicao_iniciada:
+            imagem_destino = tela.copy()
+
+            animar_tela_deslizante(
+                tela,
+                relogio,
+                imagem_origem,
+                imagem_destino,
+                direcao=1
+            )
+
+            transicao_iniciada = True
+
         pygame.display.flip()
         relogio.tick(FPS)
 
@@ -512,7 +1042,9 @@ def carregar_som_teclado():
 # ==================================================
 
 def iniciar_jogo():
+    inicializar_banco()
     pygame.init()
+
     iniciar_musica_menu()
     som_teclado = carregar_som_teclado()
     som_rollover, som_click = carregar_sons_menu()
@@ -529,30 +1061,50 @@ def iniciar_jogo():
     # Carregar imagens.
     logo = carregar_logo()
     fundo_menu = carregar_fundo_menu()
+    fundo_score = carregar_fundo_score()
+    fundo_credits = carregar_fundo_credits()
+    quadros_gif_creditos = carregar_gif_creditos()
     fundo_identificacao = carregar_fundo_identificacao()
+    fundo_regras = carregar_fundo_regras()
     imagem_botao = carregar_imagem_botao()
+    imagem_botao1 = carregar_imagem_botao1()
     imagem_botao_confirmar = carregar_imagem_botao_confirmar()
 
     # Posições dos botões.
     botao_jogar = pygame.Rect(
-        LARGURA // 2 - 150, 300, 300, 55
+        LARGURA // 2 - 150, 300, 300, 50
     )
 
     botao_regras = pygame.Rect(
-        LARGURA // 2 - 150, 370, 300, 55
+        LARGURA // 2 - 150, 360, 300, 50
+    )
+
+    botao_score = pygame.Rect(
+        LARGURA // 2 - 150, 420, 300, 50
     )
 
     botao_creditos = pygame.Rect(
-        LARGURA // 2 - 150, 440, 300, 55
+        LARGURA // 2 - 150, 480, 300, 50
     )
 
     botao_sair = pygame.Rect(
-        LARGURA // 2 - 150, 510, 300, 55
+        LARGURA // 2 - 150, 540, 300, 50
+    )
+
+    botao_voltar_score = pygame.Rect(
+        LARGURA // 2 - 110, 630, 220, 50
     )
 
     tela_atual = "menu"
     executando = True
     mouse_sobre_botao = None
+
+    # Controle da transição entre telas.
+    imagem_transicao_origem = None
+    imagem_transicao_destino = None
+    inicio_transicao = 0
+    direcao_transicao = 1
+    duracao_transicao = 300
 
     nome_jogador = None
 
@@ -569,8 +1121,14 @@ def iniciar_jogo():
                 botao_atual = "regras"
             elif botao_creditos.collidepoint(mouse_pos):
                 botao_atual = "creditos"
+            elif botao_score.collidepoint(mouse_pos):
+                botao_atual = "score"
             elif botao_sair.collidepoint(mouse_pos):
                 botao_atual = "sair"
+
+        elif tela_atual == "score":
+            if botao_voltar_score.collidepoint(mouse_pos):
+                botao_atual = "voltar_score"
 
         if botao_atual != mouse_sobre_botao:
             if botao_atual is not None:
@@ -597,6 +1155,7 @@ def iniciar_jogo():
                             or botao_regras.collidepoint(evento.pos)
                             or botao_sair.collidepoint(evento.pos)
                             or botao_creditos.collidepoint(evento.pos)
+                            or botao_score.collidepoint(evento.pos)
                     ):
                         som_click.play()
 
@@ -610,20 +1169,19 @@ def iniciar_jogo():
                                 relogio,
                                 fundo_identificacao,
                                 logo,
-
                                 fonte_texto,
                                 fonte_botao,
                                 imagem_botao,
                                 imagem_botao_confirmar,
                                 som_click,
-                                som_teclado
+                                som_teclado,
+                                tela.copy()
                             )
 
                             if fechar_jogo:
                                 executando = False
                                 continue
 
-                            # Se voltar, retorna ao menu sem iniciar a partida.
                             if nome_escolhido is None:
                                 continue
 
@@ -646,7 +1204,6 @@ def iniciar_jogo():
                             nome_jogador
                         )
 
-
                         if resultado == "sair":
                             executando = False
                             break
@@ -654,20 +1211,67 @@ def iniciar_jogo():
                             iniciar_musica_menu()
 
 
+
                     elif botao_regras.collidepoint(evento.pos):
+
+                        imagem_transicao_origem = tela.copy()
+
+                        inicio_transicao = pygame.time.get_ticks()
+
+                        direcao_transicao = 1
+
                         tela_atual = "regras"
+
+
                     elif botao_creditos.collidepoint(evento.pos):
+
+                        imagem_transicao_origem = tela.copy()
+
+                        inicio_transicao = pygame.time.get_ticks()
+
+                        direcao_transicao = 1
+
                         tela_atual = "creditos"
+
+
+                    elif botao_score.collidepoint(evento.pos):
+
+                        imagem_transicao_origem = tela.copy()
+
+                        inicio_transicao = pygame.time.get_ticks()
+
+                        direcao_transicao = 1
+
+                        tela_atual = "score"
+
+
                     elif botao_sair.collidepoint(evento.pos):
                         executando = False
+
+
+                elif tela_atual == "score":
+
+                    if botao_voltar_score.collidepoint(evento.pos):
+                        som_click.play()
+
+                        imagem_transicao_origem = tela.copy()
+
+                        inicio_transicao = pygame.time.get_ticks()
+
+                        direcao_transicao = -1
+
+                        tela_atual = "menu"
 
 
             elif evento.type == pygame.KEYDOWN:
 
                 if (
                         evento.key == pygame.K_ESCAPE
-                        and tela_atual in ("regras", "creditos")
+                        and tela_atual in ("regras", "creditos", "score")
                 ):
+                    imagem_transicao_origem = tela.copy()
+                    inicio_transicao = pygame.time.get_ticks()
+                    direcao_transicao = -1
                     tela_atual = "menu"
 
         # ------------------------------------------
@@ -722,6 +1326,11 @@ def iniciar_jogo():
             )
 
             desenhar_botao(
+                tela, "SCORE", botao_score,
+                fonte_botao, mouse_pos, imagem_botao
+            )
+
+            desenhar_botao(
                 tela, "EXIT", botao_sair,
                 fonte_botao, mouse_pos, imagem_botao
             )
@@ -735,16 +1344,75 @@ def iniciar_jogo():
                 tela,
                 fonte_titulo,
                 fonte_texto,
-                fundo_menu,
+                fundo_regras,
             )
 
+
+
         elif tela_atual == "creditos":
+
             mostrar_creditos(
                 tela,
                 fonte_titulo,
                 fonte_texto,
-                fundo_menu,
+                fundo_credits,
+                quadros_gif_creditos,
+
             )
+
+
+        elif tela_atual == "score":
+
+            mostrar_score(
+                tela,
+                fonte_titulo,
+                fonte_texto,
+                fundo_score,
+            )
+
+            desenhar_botao(
+                tela,
+                "VOLTAR",
+                botao_voltar_score,
+                fonte_botao,
+                mouse_pos,
+                imagem_botao1,
+            )
+
+        # ------------------------------------------
+        # ANIMAÇÃO DE TRANSIÇÃO ENTRE TELAS
+        # ------------------------------------------
+
+        if imagem_transicao_origem is not None:
+
+            tempo_atual = pygame.time.get_ticks()
+            progresso = (
+                                tempo_atual - inicio_transicao
+                        ) / duracao_transicao
+
+            progresso = min(progresso, 1)
+
+            imagem_transicao_destino = tela.copy()
+
+            deslocamento = int(LARGURA * progresso)
+
+            tela.fill((0, 0, 0))
+
+            tela.blit(
+                imagem_transicao_origem,
+                (-direcao_transicao * deslocamento, 0)
+            )
+
+            tela.blit(
+                imagem_transicao_destino,
+                (
+                    direcao_transicao * (LARGURA - deslocamento),
+                    0
+                )
+            )
+
+            if progresso >= 1:
+                imagem_transicao_origem = None
 
         pygame.display.flip()
         relogio.tick(FPS)
